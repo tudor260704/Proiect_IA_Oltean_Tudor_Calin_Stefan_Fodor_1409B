@@ -1,9 +1,9 @@
+
 from dataclasses import dataclass
-from typing import Any
+
 import numpy as np
 
-RNG_SEED = 42
-rng = np.random.default_rng(RNG_SEED)
+from svm import repara_alfa
 
 
 @dataclass
@@ -14,213 +14,211 @@ class EvolParams:
     no_generations: int
 
 
-@dataclass(init=False)
+@dataclass
 class Chromosome:
     values: np.ndarray
-    fitness: float
-    id = 0
-    next_id = 0
-
-    def __init__(self, values: np.ndarray) -> None:
-        self.values = values
-        self.fitness = 0
-        self.id = self.next_id
-        Chromosome.next_id += 1
+    fitness: float = float("inf")
 
 
-def generate_individual(l: int, C: int):
+def generate_individual(l, C, rng):
     return rng.uniform(0, C, l)
 
 
-def delta_plus(yi: int):
-    if yi == 1:
-        return 1
-    return 0
+def precompute_R(X, y):
+    K = X @ X.T
+    Y = np.outer(y, y)
+
+    return K * Y
 
 
-def delta_minus(yi: int):
-    if yi == -1:
-        return 1
-    return 0
+def fitness(a, R):
+    # Functie de MINIMIZARE
+    return float(
+        -np.sum(a) + 0.5 * (a @ R @ a)
+    )
 
 
-def compute_splus(a: np.ndarray, y: np.ndarray):
-    ay = a * y
-    vectorized_delta = np.vectorize(delta_plus)
-    delta_y = vectorized_delta(y)
-    return np.dot(ay, delta_y)
-
-
-def compute_sminus(a: np.ndarray, y: np.ndarray):
-    ay = a * y
-    vectorized_delta = np.vectorize(delta_minus)
-    delta_y = vectorized_delta(y)
-    return np.dot(ay, delta_y)
-
-
-def adjust_individual(a: np.ndarray, y: np.ndarray, eps=1e-8):
-    a_new = a.copy()
-    s = np.dot(a, y)
-    l = len(a)
-
-    while abs(s) > eps:
-        s_plus = compute_splus(a_new, y)
-        s_minus = compute_sminus(a_new, y)
-
-        if s_plus > abs(s_minus):
-            k = rng.integers(0, l)  # FIX 1: Use seeded rng instead of np.random.randint
-            while y[k] != 1:
-                k = rng.integers(0, l)
-        else:
-            k = rng.integers(0, l)
-            while y[k] != -1:
-                k = rng.integers(0, l)
-
-        if a_new[k] > abs(s):
-            a_new[k] = a_new[k] - abs(s)
-        else:
-            a_new[k] = 0
-
-        s = np.dot(a_new, y)
-    return a_new
-
-
-# notam cu R partea din functia de fitness care depinde de X si y care este constanta pentru toti cromozomii
-def precompute_R(X: np.ndarray, y: np.ndarray) -> np.ndarray:
-    K = X @ X.T  # obtinem xiT*xj in matricea K
-    Y = np.outer(y, y)  # obtinem yi*yj in matricea Y
-    return Y * K
-
-
-def fitness(a: np.ndarray, R: np.ndarray):
-    s = a @ R @ a
-    return -np.sum(a) + 0.5 * s
-
-
-def init_pop(params: EvolParams, y: np.ndarray, l: int, C: int):
+def init_pop(params, y, C, rng):
+    l = len(y)
     pop = []
+
     for _ in range(params.no_chrom):
-        chrom_values = generate_individual(l, C)
-        chrom_values = adjust_individual(chrom_values, y)
-        pop.append(Chromosome(chrom_values))
+        valori = generate_individual(l, C, rng)
+
+        valori = repara_alfa(
+            valori, y, C, rng=rng
+        )
+
+        pop.append(Chromosome(valori))
+
+    # Adaugam un cromozom fezabil cu valori mici
+    start = np.full(l, min(0.01, C))
+
+    pop[0] = Chromosome(
+        repara_alfa(start, y, C, rng=rng)
+    )
+
     return pop
 
 
-def calculate_pop_fitness(pop: list[Chromosome], R: np.ndarray):
-    for chromosome in pop:
-        chromosome.fitness = fitness(chromosome.values, R)
+def calculate_pop_fitness(pop, R):
+    for cromozom in pop:
+        cromozom.fitness = fitness(
+            cromozom.values, R
+        )
+
     return pop
 
 
-def most_adapted_individual(pop: list[Chromosome]):
-    sorted_pop = sorted(pop, key=lambda c: c.fitness)  # se urmareste obtinerea valorii minime
-    return sorted_pop[0]
+def most_adapted_individual(pop):
+    return min(
+        pop,
+        key=lambda c: c.fitness
+    )
 
 
-def selection_competition(pop: list[Chromosome], k=2):
-    len_pop = len(pop)
-    parents = []
-    for _ in range(2 * len_pop):
-        competition = []
-        competition_ids = []  # adaug indecsii cromozomilor intr-o lista pentru a nu avea coliziuni
+def selection_competition(pop, rng, k=2):
+    # Alegem k participanti diferiti
+    k = min(k, len(pop))
 
-        for _ in range(k):
-            random_idx = rng.integers(0, len_pop)
+    indici = rng.choice(
+        len(pop),
+        size=k,
+        replace=False
+    )
 
-            while random_idx in competition_ids:
-                random_idx = rng.integers(0, len_pop)
-
-            chrom = pop[random_idx]
-            competition_ids.append(random_idx)
-
-            competition.append(chrom)
-
-        parents.append(most_adapted_individual(competition))
-    return parents
+    return min(
+        (pop[i] for i in indici),
+        key=lambda c: c.fitness
+    )
 
 
-def crossover_arithmetic(p1: Chromosome, p2: Chromosome, crossover_prob: float) -> tuple[Chromosome, Chromosome]:
-    if crossover_prob < rng.uniform():
-        if rng.uniform() < 0.5:
-            return (Chromosome(p1.values.copy()), Chromosome(p2.values.copy()))
-        else:
-            return (Chromosome(p2.values.copy()), Chromosome(p1.values.copy()))
+def crossover_arithmetic(
+    p1, p2, crossover_prob, rng
+):
+    if rng.random() > crossover_prob:
+        # Copii independente de parinti
+        return (
+            Chromosome(p1.values.copy()),
+            Chromosome(p2.values.copy())
+        )
 
-    a = rng.uniform()
-    b = 1 - a
+    a = rng.random()
 
-    c1_values = np.add(a * p1.values, b * p2.values)
-    c2_values = np.add(b * p1.values, a * p2.values)
+    c1 = (
+        a * p1.values +
+        (1 - a) * p2.values
+    )
 
-    return (Chromosome(c1_values), Chromosome(c2_values))
+    c2 = (
+        (1 - a) * p1.values +
+        a * p2.values
+    )
+
+    return Chromosome(c1), Chromosome(c2)
 
 
-def mutation_reset(c: Chromosome, mutation_prob: float, C: int):
-    chrom_len = len(c.values)
-    for i in range(chrom_len):
-        if mutation_prob > rng.random():
+def mutation_reset(c, mutation_prob, C, rng):
+    for i in range(len(c.values)):
+        if rng.random() < mutation_prob:
             c.values[i] = rng.uniform(0, C)
+
     return c
 
 
-def evolutionary_algorithm(X, y, C: int, params: EvolParams):
-    l = len(y)
+def evolutionary_algorithm(
+    X, y, C, params, seed=42, verbose=True
+):
+    if params.no_chrom < 2 or params.no_generations < 1:
+        raise ValueError(
+            "Populatia trebuie sa aiba minim 2 indivizi "
+            "si minim 1 generatie"
+        )
+
+    if not (
+        0 <= params.crossover_prob <= 1
+        and 0 <= params.mutation_prob <= 1
+    ):
+        raise ValueError(
+            "Probabilitatile trebuie sa fie in [0, 1]"
+        )
+
+    rng = np.random.default_rng(seed)
+
     R = precompute_R(X, y)
-    pop = init_pop(params, y, l, C)
+
+    pop = init_pop(params, y, C, rng)
     pop = calculate_pop_fitness(pop, R)
 
-    for i in range(params.no_generations):
-        print(f"Generation {i+1}")
+    # Fitness-ul populatiei initiale
+    istoric = [
+        most_adapted_individual(pop).fitness
+    ]
 
+    for generatie in range(
+        1, params.no_generations + 1
+    ):
         elite = most_adapted_individual(pop)
-        pop_new = [elite]
-        parents = selection_competition(pop)
 
-        print(f"Most adapted individual {elite.id} -> Fitness {elite.fitness}")
+        # Pastram o copie a celui mai bun individ
+        pop_new = [
+            Chromosome(
+                elite.values.copy(),
+                elite.fitness
+            )
+        ]
 
-        for _ in range(params.no_chrom // 2):
-            p1 = parents.pop(0)
-            p2 = parents.pop(0)
+        # Generam copii pana completam populatia
+        while len(pop_new) < params.no_chrom:
 
-            c1, c2 = crossover_arithmetic(p1, p2, params.crossover_prob)
-            c1 = mutation_reset(c1, params.mutation_prob, C)
-            c1.values = adjust_individual(c1.values, y)
+            p1 = selection_competition(pop, rng)
+            p2 = selection_competition(pop, rng)
 
-            c2 = mutation_reset(c2, params.mutation_prob, C)
-            c2.values = adjust_individual(c2.values, y)
+            c1, c2 = crossover_arithmetic(
+                p1,
+                p2,
+                params.crossover_prob,
+                rng
+            )
 
-            pop_new.append(c1)
-            pop_new.append(c2)
+            for copil in (c1, c2):
+                if len(pop_new) >= params.no_chrom:
+                    break
 
-        pop_new = calculate_pop_fitness(pop_new, R)
-        pop = pop_new[:params.no_chrom]
+                copil = mutation_reset(
+                    copil,
+                    params.mutation_prob,
+                    C,
+                    rng
+                )
 
-    solution = most_adapted_individual(pop)
-    return solution
+                # Repararea multiplicatorilor
+                copil.values = repara_alfa(
+                    copil.values,
+                    y,
+                    C,
+                    rng=rng
+                )
 
+                pop_new.append(copil)
 
-if __name__ == '__main__':
-    X_test = np.array([
-        [1.0, 1.0], [1.5, 1.0], [1.0, 1.5],   # Clasa -1 (stânga-jos)
-        [4.0, 4.0], [4.5, 4.0], [4.0, 4.5]    # Clasa +1 (dreapta-sus)
-    ])
+        # Evaluam noua generatie
+        pop = calculate_pop_fitness(pop_new, R)
 
-    y_test = np.array([-1, -1, -1, 1, 1, 1])
+        cel_mai_bun = most_adapted_individual(pop)
 
-    C = 100
+        istoric.append(cel_mai_bun.fitness)
 
-    problem_params = EvolParams(
-        no_chrom=50,
-        crossover_prob=0.9,
-        mutation_prob=0.1,
-        no_generations=100
-    )
+        if verbose and (
+            generatie == 1
+            or generatie % 20 == 0
+            or generatie == params.no_generations
+        ):
+            print(
+                f"Generatia {generatie}: "
+                f"fitness minim = {cel_mai_bun.fitness:.6f}"
+            )
 
-    solution = evolutionary_algorithm(X_test, y_test, C, problem_params)
-    a = solution.values
-    is_in_interval = np.all((a >= 0) & (a <= C))
-    print(30 * '-')
-    print(f"SOLUTION Individual {solution.id} -> Fitness {solution.fitness}")
-    print(f"All elements in interval [0,{C}] -> {is_in_interval}")
-    print(f"dot(a,y)={np.dot(a,y_test)}")
-    print(30 * "-")
+    solutie = most_adapted_individual(pop)
+
+    return solutie, np.array(istoric)
