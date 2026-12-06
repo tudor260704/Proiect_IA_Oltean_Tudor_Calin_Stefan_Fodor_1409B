@@ -142,7 +142,8 @@ def evolutionary_algorithm(
         raise ValueError(
             "Probabilitatile trebuie sa fie in [0, 1]"
         )
-
+    if not np.isfinite(C) or C <= 0:
+        raise ValueError("C trebuie sa fie pozitiv si finit")
     rng = np.random.default_rng(seed)
 
     R = precompute_R(X, y)
