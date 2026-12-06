@@ -115,42 +115,6 @@ def prezice_svm(X, w, b):
 def verifica_kkt(alfa, X, y, w, b, C):
     eps = 1e-6
 
-    # Calculam marginea pentru fiecare exemplu
-    margini = y * (X @ w + b)
-
-    # Impartim multiplicatorii in trei categorii
-    masca_zero = alfa <= eps
-    masca_liberi = (alfa > eps) & (alfa < C - eps)
-    masca_C = alfa >= C - eps
-
-    # Pentru alfa = 0 trebuie sa avem margine >= 1
-    erori_zero = np.maximum(0, 1 - margini[masca_zero])
-
-    # Pentru 0 < alfa < C trebuie sa avem margine = 1
-    erori_liberi = np.abs(margini[masca_liberi] - 1)
-
-    # Pentru alfa = C trebuie sa avem margine <= 1
-    erori_C = np.maximum(0, margini[masca_C] - 1)
-
-    # Reunim erorile tuturor exemplelor
-    toate_erorile = np.concatenate([
-        erori_zero,
-        erori_liberi,
-        erori_C
-    ])
-
-    return {
-        "eroare_medie": float(np.mean(toate_erorile)),
-        "eroare_maxima": float(np.max(toate_erorile)),
-        "nr_incalcari": int(np.sum(toate_erorile > 1e-3)),
-        "nr_zero": int(np.sum(masca_zero)),
-        "nr_liberi": int(np.sum(masca_liberi)),
-        "nr_la_C": int(np.sum(masca_C))
-    }
-
-def verifica_kkt(alfa, X, y, w, b, C):
-    eps = 1e-6
-
     # Calculam marginea functionala pentru fiecare exemplu
     margini = y * (X @ w + b)
 
