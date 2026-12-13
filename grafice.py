@@ -1,4 +1,3 @@
-
 import matplotlib
 
 matplotlib.use("Agg")
@@ -7,25 +6,13 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 
-def grafic_convergenta(
-    istoric,
-    destinatie="convergenta.png",
-    referinta=None
-):
+def grafic_convergenta(istoric, destinatie="convergenta.png", referinta=None):
     plt.figure(figsize=(8, 4.5))
 
-    plt.plot(
-        range(len(istoric)),
-        istoric,
-        label="SVM evolutiv"
-    )
+    plt.plot(range(len(istoric)), istoric, label="SVM evolutiv")
 
     if referinta is not None:
-        plt.axhline(
-            referinta,
-            linestyle="--",
-            label="SVM standard (reper)"
-        )
+        plt.axhline(referinta, linestyle="--", label="SVM standard (reper)")
 
     plt.xlabel("Generatia (0 = populatia initiala)")
     plt.ylabel("Fitness dual (minimizare)")
@@ -39,32 +26,15 @@ def grafic_convergenta(
     plt.close()
 
 
-def grafic_frontiera(
-    X,
-    y,
-    w,
-    b,
-    svm_standard,
-    destinatie="frontiera_svm.png"
-):
+def grafic_frontiera(X, y, w, b, svm_standard, destinatie="frontiera_svm.png"):
     plt.figure(figsize=(8, 5.5))
 
     clasa_minus = y == -1
     clasa_plus = y == 1
 
-    plt.scatter(
-        X[clasa_minus, 0],
-        X[clasa_minus, 1],
-        label="Versicolor (-1)",
-        marker="o"
-    )
+    plt.scatter(X[clasa_minus, 0], X[clasa_minus, 1], label="Versicolor (-1)", marker="o")
 
-    plt.scatter(
-        X[clasa_plus, 0],
-        X[clasa_plus, 1],
-        label="Virginica (+1)",
-        marker="x"
-    )
+    plt.scatter(X[clasa_plus, 0], X[clasa_plus, 1], label="Virginica (+1)", marker="x")
 
     xmin = X[:, 0].min() - 0.5
     xmax = X[:, 0].max() + 0.5
@@ -80,38 +50,20 @@ def grafic_frontiera(
     if abs(w[1]) > 1e-12:
         ys = -(w[0] * xs + b) / w[1]
 
-        plt.plot(
-            xs,
-            ys,
-            label="Frontiera SVM evolutiv"
-        )
+        plt.plot(xs, ys, label="Frontiera SVM evolutiv")
     else:
-        plt.axvline(
-            -b / w[0],
-            label="Frontiera SVM evolutiv"
-        )
+        plt.axvline(-b / w[0], label="Frontiera SVM evolutiv")
 
     # Frontiera SVM standard
     w_ref = svm_standard.coef_[0]
     b_ref = svm_standard.intercept_[0]
 
     if abs(w_ref[1]) > 1e-12:
-        ys_ref = -(
-            w_ref[0] * xs + b_ref
-        ) / w_ref[1]
+        ys_ref = -(w_ref[0] * xs + b_ref) / w_ref[1]
 
-        plt.plot(
-            xs,
-            ys_ref,
-            linestyle="--",
-            label="Frontiera SVM standard"
-        )
+        plt.plot(xs, ys_ref, linestyle="--", label="Frontiera SVM standard")
     else:
-        plt.axvline(
-            -b_ref / w_ref[0],
-            linestyle="--",
-            label="Frontiera SVM standard"
-        )
+        plt.axvline(-b_ref / w_ref[0], linestyle="--", label="Frontiera SVM standard")
 
     plt.xlim(xmin, xmax)
     plt.ylim(ymin, ymax)
