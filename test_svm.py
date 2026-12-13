@@ -1,153 +1,108 @@
-
 import numpy as np
+import pytest
 
 from iris_data import pregateste_date_iris
-
-from svm import (
-    svm_cu_dual_fitness,
-    verifica_constrangeri,
-    repara_alfa,
-    calculeaza_w,
-    calculeaza_b,
-    prezice_svm
-)
-
-from evol import (
-    EvolParams,
-    evolutionary_algorithm,
-    fitness,
-    precompute_R
-)
+from evol import EvolParams, evolutionary_algorithm, fitness, precompute_R
+from svm import calculeaza_w, calculeaza_b, prezice_svm, repara_alfa, verifica_constrangeri
+from svm import verifica_kkt, svm_cu_dual_fitness
 
 
-def main():
-    # 1. Test simplu pentru w, b si predictii
-    X_mic = np.array([
-        [-1.0, 0.0],
-        [1.0, 0.0]
-    ])
+@pytest.fixture
+def exemplu():
+    X = np.array([[-1., 0.], [1., 0.]])
+    y = np.array([-1, 1])
+    alfa = np.array([0.5, 0.5])
+    return X, y, alfa
 
-    y_mic = np.array([-1, 1])
-    alfa_mic = np.array([0.5, 0.5])
 
-    w = calculeaza_w(
-        alfa_mic, X_mic, y_mic
-    )
+def test_calcul_w(exemplu):
+    X, y, alfa = exemplu
+    assert np.allclose(calculeaza_w(alfa, X, y), [1, 0])
 
-    b = calculeaza_b(
-        alfa_mic, X_mic, y_mic, w, C=1
-    )
 
-    assert np.allclose(w, [1, 0])
-    assert np.isclose(b, 0)
+def test_calcul_b(exemplu):
+    X, y, alfa = exemplu
+    X[:, 0] += 2
+    w = calculeaza_w(alfa, X, y)
+    assert calculeaza_b(alfa, X, y, w, 1) == pytest.approx(-2)
 
-    assert np.array_equal(
-        prezice_svm(X_mic, w, b),
-        y_mic
-    )
 
-    # 2. Testam repararea multiplicatorilor
+def test_b_fara_multiplicatori_liberi(exemplu):
+    X, y, alfa = exemplu
+    X[:, 0] += 2
+    alfa[:] = 0.25
+    w = calculeaza_w(alfa, X, y)
+    b = calculeaza_b(alfa, X, y, w, 0.25)
+    assert b == pytest.approx(-1)
+    assert verifica_kkt(alfa, X, y, w, b, 0.25)["nr_incalcari"] == 0
+
+
+def test_predictii(exemplu):
+    X, y, _ = exemplu
+    assert np.array_equal(prezice_svm(X, np.array([1., 0.]), 0), y)
+
+
+def test_scor_zero():
+    assert prezice_svm(np.array([[0., 0.]]), np.array([1., 0.]), 0)[0] == 1
+
+
+@pytest.mark.parametrize("b, incalcari", [(0, 0), (0.2, 2)])
+def test_kkt(exemplu, b, incalcari):
+    X, y, alfa = exemplu
+    erori = verifica_kkt(alfa, X, y, np.array([1., 0.]), b, 1)
+    assert erori["nr_incalcari"] == incalcari
+    assert erori["eroare_medie"] == pytest.approx(abs(b))
+
+
+@pytest.mark.parametrize("valori", [[0.2, 0.5, 0.3, 0.8], [0.2, 0.8, 0.3, 0.3]])
+def test_reparare(valori):
+    alfa = np.array(valori)
     y = np.array([-1, -1, 1, 1])
+    reparat = repara_alfa(alfa, y, 1, rng=np.random.default_rng(42))
+    assert verifica_constrangeri(reparat, y, 1)
+    assert np.array_equal(alfa, valori)
 
-    alfa_1 = np.array([0.2, 0.5, 0.3, 0.8])
-    alfa_2 = np.array([0.2, 0.8, 0.3, 0.3])
 
-    for alfa in (alfa_1, alfa_2):
-        original = alfa.copy()
+@pytest.mark.parametrize("valori", [[0.1, 0.8], [-1, -1], [2, 2], [np.nan, 0], [1]])
+def test_constrangeri_invalide(valori):
+    assert not verifica_constrangeri(valori, [-1, 1], 1)
 
-        reparat = repara_alfa(
-            alfa,
-            y,
-            1,
-            rng=np.random.default_rng(42)
-        )
 
-        assert verifica_constrangeri(reparat, y, 1)
+def test_fitness_iris():
+    X, _, y, _ = pregateste_date_iris()
+    rng = np.random.default_rng(5)
+    alfa = repara_alfa(rng.random(len(y)), y, 1, rng)
+    assert verifica_constrangeri(alfa, y, 1)
+    assert np.isclose(fitness(alfa, precompute_R(X, y)), -svm_cu_dual_fitness(alfa, X, y))
 
-        # Vectorul original nu trebuie modificat
-        assert np.array_equal(alfa, original)
 
-    # 3. Testam pe cele 80 de flori Iris
-    X_train, _, y_train, _ = pregateste_date_iris()
+@pytest.mark.parametrize("C", [0, -1, np.inf, np.nan])
+def test_C_invalid(exemplu, C):
+    X, y, _ = exemplu
+    with pytest.raises(ValueError, match="pozitiv si finit"):
+        evolutionary_algorithm(X, y, C, EvolParams(10, 0.9, 0.01, 5))
 
-    alfa_80 = np.random.default_rng(5).uniform(
-        0, 1, len(y_train)
-    )
 
-    alfa_80 = repara_alfa(
-        alfa_80, y_train, 1
-    )
-
-    assert verifica_constrangeri(
-        alfa_80, y_train, 1
-    )
-
-    # 4. Verificam echivalenta functiilor fitness
-    R = precompute_R(X_train, y_train)
-
-    fitness_svm = svm_cu_dual_fitness(
-        alfa_80, X_train, y_train
-    )
-
-    fitness_evol = fitness(alfa_80, R)
-
-    assert np.isclose(
-        fitness_svm,
-        -fitness_evol
-    )
-
-    # 5. Testam elitismul si reproducibilitatea
-    params = EvolParams(
-        no_chrom=20,
-        crossover_prob=0.9,
-        mutation_prob=0.01,
-        no_generations=10
-    )
-
-    solutie, istoric = evolutionary_algorithm(
-        X_train,
-        y_train,
-        1,
-        params,
-        seed=42,
-        verbose=False
-    )
-
-    solutie2, istoric2 = evolutionary_algorithm(
-        X_train,
-        y_train,
-        1,
-        params,
-        seed=42,
-        verbose=False
-    )
-
-    # 10 generatii + populatia initiala
+def test_elitism_si_reproductibilitate():
+    X, _, y, _ = pregateste_date_iris()
+    params = EvolParams(20, 0.9, 0.01, 10)
+    solutie, istoric = evolutionary_algorithm(X, y, 1, params, seed=42, verbose=False)
+    _, repetare = evolutionary_algorithm(X, y, 1, params, seed=42, verbose=False)
     assert len(istoric) == 11
-
-    # Fitness-ul minim nu trebuie sa creasca
     assert np.all(np.diff(istoric) <= 1e-9)
+    assert np.isclose(solutie.fitness, istoric[-1])
+    assert np.allclose(istoric, repetare)
+    assert verifica_constrangeri(solutie.values, y, 1)
 
-    # Fitness-ul final coincide cu ultima valoare
-    assert np.isclose(
-        solutie.fitness,
-        istoric[-1]
-    )
 
-    # Aceeasi seed produce acelasi istoric
-    assert np.allclose(
-        istoric,
-        istoric2
-    )
-
-    assert verifica_constrangeri(
-        solutie.values,
-        y_train,
-        1
-    )
-
-    print("Toate testele au trecut!")
+def test_b_cu_o_singura_clasa():
+    X = np.array([[1., 0.], [2., 0.]])
+    y = np.array([1, 1])
+    alfa = np.zeros(2)
+    w = calculeaza_w(alfa, X, y)
+    with pytest.raises(ValueError, match="ambele limite"):
+        calculeaza_b(alfa, X, y, w, 1)
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(pytest.main([__file__, "-q"]))

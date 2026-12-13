@@ -236,3 +236,11 @@ def test_evolutionary_algorithm_minimal_configuration(date_simple):
     assert len(istoric) == 2
     assert istoric[1] <= istoric[0] + 1e-12
     verifica_fezabilitate(solutie.values, y, 1.0)
+
+
+def test_afisare_progres(date_simple, capsys):
+    X, y = date_simple
+    params = EvolParams(4, 0.9, 0.01, 21)
+    _, istoric = evolutionary_algorithm(X, y, 1, params, seed=42, verbose=True)
+    linii = capsys.readouterr().out.splitlines()
+    assert linii == [f"Generatia {g}: fitness minim = {istoric[g]:.6f}" for g in (1, 20, 21)]

@@ -1,0 +1,9 @@
+Sistem: Windows-11-10.0.26200-SP0
+Procesor: Intel64 Family 6 Model 186 Stepping 2, GenuineIntel
+Python: 3.14.4
+NumPy: 2.5.5
+BLAS: limitat la 1 fir
+Repetari: 10
+C=1.0, d=2, crossover=0.9, mutatie=0.01
+Seed date: 26; seed algoritm initial: 42
+Date sintetice, echilibrate; timpul include intreaga optimizare.
