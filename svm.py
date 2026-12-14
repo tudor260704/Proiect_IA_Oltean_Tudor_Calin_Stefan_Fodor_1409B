@@ -3,13 +3,11 @@ import numpy as np
 
 def svm_cu_dual_fitness(alfa, X, y):
     termenul_liniar = np.sum(alfa)
-
     K = X @ X.T
     alfa_y = alfa * y
 
     termenul_patratic = 0.5 * (alfa_y @ K @ alfa_y)
 
-    # W(alfa) este suma multiplicatorilor minus jumatate din norma lui w la patrat.
     return float(termenul_liniar - termenul_patratic)
 
 
@@ -43,33 +41,31 @@ def repara_alfa(alfa, y, C, rng=None):
     if not np.all(np.isfinite(alfa)):
         raise ValueError("alfa contine valori nefinite")
 
-    # Respectam constrangerea 0 <= alfa_i <= C
+    # limitele [0, C]
     alfa = np.clip(alfa, 0, C)
-
-    # Calculam suma alfa_i * y_i
     suma = float(np.dot(alfa, y))
 
     if abs(suma) < 1e-8:
         return alfa
 
-    # Alegem clasa din care trebuie sa reducem
+    # clasa cu surplus
     clasa = 1 if suma > 0 else -1
-
     pozitii = np.flatnonzero((y == clasa) & (alfa > 0))
 
     if rng is None:
         rng = np.random.default_rng()
 
+    # ordine aleatoare la egalitate
     pozitii = rng.permutation(pozitii)
+    # cei mici primii
+    pozitii = sorted(pozitii, key=lambda i: alfa[i])
 
     diferenta = abs(suma)
 
     for i in pozitii:
         reducere = min(alfa[i], diferenta)
-
         alfa[i] -= reducere
         diferenta -= reducere
-
         if diferenta < 1e-8:
             break
 
@@ -77,7 +73,6 @@ def repara_alfa(alfa, y, C, rng=None):
 
 
 def calculeaza_w(alfa, X, y):
-    # Fiecare exemplu contribuie la w cu alfa_i * y_i * x_i.
     return X.T @ (alfa * y)
 
 
@@ -86,11 +81,10 @@ def calculeaza_b(alfa, X, y, w, C):
     liberi = (alfa > eps) & (alfa < C - eps)
     valori = y - X @ w
 
-    # Pentru un vector suport liber, y_i * (w @ x_i + b) = 1.
     if np.any(liberi):
         return float(np.mean(valori[liberi]))
 
-    # La limitele 0 si C, conditiile KKT dau doar limite pentru b.
+    # fara multiplicatori liberi
     zero = alfa <= eps
     la_C = alfa >= C - eps
     jos = (zero & (y == 1)) | (la_C & (y == -1))
@@ -98,7 +92,6 @@ def calculeaza_b(alfa, X, y, w, C):
     if not np.any(jos) or not np.any(sus):
         raise ValueError("Nu se pot determina ambele limite pentru b")
 
-    # Daca limitele se contrazic, mijlocul minimizeaza abaterea maxima.
     return float((np.max(valori[jos]) + np.min(valori[sus])) / 2)
 
 
@@ -109,26 +102,16 @@ def prezice_svm(X, w, b):
 def verifica_kkt(alfa, X, y, w, b, C):
     eps = min(1e-6, C / 4)
 
-    # Calculam marginea functionala pentru fiecare exemplu
     margini = y * (X @ w + b)
-
-    # Identificam cele trei categorii de multiplicatori
     masca_zero = alfa <= eps
-
-    masca_liberi = ((alfa > eps) & (alfa < C - eps))
-
+    masca_liberi = (alfa > eps) & (alfa < C - eps)
     masca_C = alfa >= C - eps
 
-    # Cazul 1: alfa = 0 -> margine >= 1
+    # conditiile KKT
     erori_zero = np.maximum(0, 1 - margini[masca_zero])
-
-    # Cazul 2: 0 < alfa < C -> margine = 1
     erori_liberi = np.abs(margini[masca_liberi] - 1)
-
-    # Cazul 3: alfa = C -> margine <= 1
     erori_C = np.maximum(0, margini[masca_C] - 1)
 
-    # Reunim erorile
     toate_erorile = np.concatenate([erori_zero, erori_liberi, erori_C])
 
     return {

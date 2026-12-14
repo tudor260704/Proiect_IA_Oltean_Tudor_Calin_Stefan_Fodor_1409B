@@ -12,29 +12,24 @@ from evol import EvolParams, evolutionary_algorithm
 from svm import calculeaza_w, calculeaza_b, prezice_svm, verifica_kkt
 
 
-def pregateste_date_validare():
+def pregateste_date_validare(impartire=17):
     iris = load_iris()
 
     X = iris.data[:, [2, 3]]
     y = iris.target
 
-    # Pastram Versicolor si Virginica
     masca = np.isin(y, [1, 2])
-
     X = X[masca]
     y = np.where(y[masca] == 1, -1, 1)
 
-    # Rezervam 20% pentru testul final
+    # 20 de exemple pentru test
     X_train_full, _, y_train_full, _ = train_test_split(X, y, test_size=0.2, random_state=26, stratify=y)
 
-    # Din cele 80 de exemple, 60 pentru antrenare
-    # si 20 pentru validare
-    split = train_test_split(X_train_full, y_train_full, test_size=0.25, random_state=17, stratify=y_train_full)
+    # 60 antrenare, 20 validare
+    split = train_test_split(X_train_full, y_train_full, test_size=0.25, random_state=impartire, stratify=y_train_full)
     X_subtrain, X_val, y_subtrain, y_val = split
 
-    # Standardizam doar pe subtrain
     scaler = StandardScaler()
-
     X_subtrain = scaler.fit_transform(X_subtrain)
     X_val = scaler.transform(X_val)
 
@@ -46,19 +41,14 @@ def main():
 
     C = 1.0
 
-    # Nume, populatie, generatii, probabilitate mutatie
+    # nume, populatie, generatii, mutatie
     configuratii = [
-        ("baza", 50, 100, 0.01),
-        ("mai_multe_generatii", 50, 200, 0.01),
-        ("populatie_mai_mare", 100, 100, 0.01),
-        ("mutatie_mai_mare", 50, 100, 0.05),
-        ("p50_g500", 50, 500, 0.01),
-        ("p100_g500", 100, 500, 0.01),
-        ("p100_g1000", 100, 1000, 0.01)
+        ("g100", 100, 100, 0.02),
+        ("g500", 100, 500, 0.02),
+        ("g1000", 100, 1000, 0.02)
     ]
 
     seminte = [42, 43, 44]
-
     rezultate = []
 
     for nume, pop, generatii, mutatie in configuratii:
