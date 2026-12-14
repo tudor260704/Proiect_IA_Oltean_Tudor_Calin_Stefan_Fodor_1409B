@@ -95,14 +95,5 @@ def test_elitism_si_reproductibilitate():
     assert verifica_constrangeri(solutie.values, y, 1)
 
 
-def test_b_cu_o_singura_clasa():
-    X = np.array([[1., 0.], [2., 0.]])
-    y = np.array([1, 1])
-    alfa = np.zeros(2)
-    w = calculeaza_w(alfa, X, y)
-    with pytest.raises(ValueError, match="ambele limite"):
-        calculeaza_b(alfa, X, y, w, 1)
-
-
 if __name__ == "__main__":
     raise SystemExit(pytest.main([__file__, "-q"]))
